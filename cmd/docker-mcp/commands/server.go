@@ -188,6 +188,9 @@ func serverCommand(docker docker.Client, dockerCli command.Cli) *cobra.Command {
 	_ = initCommand.MarkFlagRequired("template")
 	cmd.AddCommand(initCommand)
 
+	// Add the add-image command for local Docker images
+	cmd.AddCommand(addImageServerCommand())
+
 	return cmd
 }
 
