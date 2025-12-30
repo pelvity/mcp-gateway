@@ -71,7 +71,7 @@ func Add(args ParsedAddArgs, force bool) error {
 	if err != nil {
 		return err
 	}
-	serverJSON, err := extractServerJSON(srcContent, args.SeverName)
+	serverJSON, err := ExtractServerJSON(srcContent, args.SeverName)
 	if err != nil {
 		return err
 	}
@@ -82,12 +82,12 @@ func Add(args ParsedAddArgs, force bool) error {
 	if err != nil {
 		return err
 	}
-	dstServerJSON, err := extractServerJSON(dstContentBefore, args.SeverName)
+	dstServerJSON, err := ExtractServerJSON(dstContentBefore, args.SeverName)
 	if err == nil && len(dstServerJSON) > 4 && !force {
 		fmt.Println(string(dstServerJSON))
 		return fmt.Errorf("server %q already exists in catalog %q (use --force to overwrite)", args.SeverName, args.Dst)
 	}
-	dstContentAfter, err := injectServerJSON(dstContentBefore, args.SeverName, serverJSON)
+	dstContentAfter, err := InjectServerJSON(dstContentBefore, args.SeverName, serverJSON)
 	if err != nil {
 		return err
 	}
@@ -98,12 +98,12 @@ func Add(args ParsedAddArgs, force bool) error {
 	return nil
 }
 
-func extractServerJSON(yamlData []byte, serverName string) ([]byte, error) {
+func ExtractServerJSON(yamlData []byte, serverName string) ([]byte, error) {
 	query := fmt.Sprintf(`.registry."%s"`, serverName)
 	return yq.Evaluate(query, yamlData, yq.NewYamlDecoder(), yq.NewJSONEncoder())
 }
 
-func injectServerJSON(yamlData []byte, serverName string, serverJSON []byte) ([]byte, error) {
+func InjectServerJSON(yamlData []byte, serverName string, serverJSON []byte) ([]byte, error) {
 	query := fmt.Sprintf(`.registry."%s" = %s`, serverName, string(serverJSON))
 	return yq.Evaluate(query, yamlData, yq.NewYamlDecoder(), yq.NewYamlEncoder())
 }

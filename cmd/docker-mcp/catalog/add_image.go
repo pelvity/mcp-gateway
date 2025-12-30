@@ -1,13 +1,10 @@
 package catalog
 
 import (
-	"encoding/json"
 	"fmt"
-
-	"github.com/docker/mcp-gateway/pkg/yq"
 )
 
-// AddImageServerArgs contains the arguments for adding a local Docker image server
+// AddImageServerArgs contains the arguments for adding a local Docker image server  
 type AddImageServerArgs struct {
 	CatalogName string
 	ServerName  string
@@ -33,44 +30,47 @@ func AddImageServer(args AddImageServerArgs) error {
 		return fmt.Errorf("cannot add servers to catalog '%s' as it is managed by Docker", args.CatalogName)
 	}
 
-	// Create server definition in the registry format
-	server := map[string]interface{}{
-		"type":        "image",
-		"image":       args.ImageName,
-		"description": args.Description,
-	}
-
-	// Add tools if provided
-	if len(args.Tools) > 0 {
-		toolsList := make([]map[string]string, len(args.Tools))
-		for i, toolName := range args.Tools {
-			toolsList[i] = map[string]string{"name": toolName}
-		}
-		server["tools"] = toolsList
-	}
-
-	// Convert to JSON
-	serverJSON, err := json.Marshal(server)
-	if err != nil {
-		return fmt.Errorf("failed to marshal server definition: %w", err)
-	}
-
 	// Read current catalog
 	catalogContent, err := ReadCatalogFile(args.CatalogName)
 	if err != nil {
 		return fmt.Errorf("failed to read catalog file: %w", err)
 	}
 
-	// Check if server already exists
-	existingServer, _ := extractServerJSON(catalogContent, args.ServerName)
-	if len(existingServer) > 4 {
-		return fmt.Errorf("server '%s' already exists in catalog '%s' (remove it first or use a different name)", args.ServerName, args.CatalogName)
+	// Build server definition in registry format with docker run command
+	// This uses type: registry which the Gateway DOES support for custom catalogs
+	serverDef := fmt.Sprintf(`{
+  "type": "registry",
+  "command": ["docker", "run", "--rm", "-i", "%s"],
+  "description": "%s"`, args.ImageName, args.Description)
+
+	// Add tools if provided
+	if len(args.Tools) > 0 {
+		serverDef += `,
+  "tools": [`
+		for i, toolName := range args.Tools {
+			if i > 0 {
+				serverDef += ","
+			}
+			serverDef += fmt.Sprintf(`
+    {"name": "%s"}`, toolName)
+		}
+		serverDef += `
+  ]`
 	}
 
-	// Inject server into catalog
-	updatedContent, err := injectServerJSON(catalogContent, args.ServerName, serverJSON)
+	serverDef += `
+}`
+
+	// Check if server already exists
+	existingServer, _ := ExtractServerJSON(catalogContent, args.ServerName)
+	if len(existingServer) > 4 {
+		return fmt.Errorf("server '%s' already exists in catalog '%s'", args.ServerName, args.CatalogName)
+	}
+
+	// Inject server using registry format
+	updatedContent, err := InjectServerJSON(catalogContent, args.ServerName, []byte(serverDef))
 	if err != nil {
-		return fmt.Errorf("failed to inject server into catalog: %w", err)
+		return fmt.Errorf("failed to add server to catalog: %w", err)
 	}
 
 	// Write updated catalog
